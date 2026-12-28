@@ -16,21 +16,22 @@
 
 ## Decisions, constraints & rationale
 
-- Modo solo-plan autorizado: sin ejecutar SQL, sin despliegues, sin editar archivos de app/migraciones/configuración/cuentas; gasto limitado al saldo incluido del plan.
-- Verificado: no hay funciones desplegadas, migraciones pendientes ni carpeta `supabase/functions`; publicar la función nueva no arrastraría nada extra.
+- Modo solo-plan autorizado: sin ejecutar SQL, sin despliegues no autorizados, sin editar archivos de app/migraciones/configuración/cuentas; gasto limitado al saldo incluido del plan.
+- Verificado: no había funciones desplegadas ni migraciones pendientes al inicio; publicar la función nueva no arrastraría nada extra.
 - `public.sales.created_at` es `timestamptz`: filtrado por día porteño `[00:00, 00:00 siguiente)` directo y confiable.
 - RLS de `sales` activo pero con políticas abiertas para `anon`/`authenticated`; el aislamiento del endpoint debe venir de autenticación propia de la función, no de políticas existentes.
 - Autenticación propia admisible: `verify_jwt = false` para esta función + token exclusivo por encabezado `x-api-key` comparado contra secreto de función (401 inmediato antes de conectar a la base). Sin uso de claves anon/authenticated/service_role, por orden del dueño. Riesgo declarado: la única puerta es ese secreto; mitigable con rotación manual ya aceptada.
-- DSN/rol dedicado: Bolt documenta que el runtime de funciones recibe `SUPABASE_DB_URL` (DSN Postgres), leíble con `Deno.env.get`. **No verificable en Bolt-managed**: el sandbox no expone variables de conexión ni `.env`, y sin funciones desplegadas no hay logs; solo comprobable al ejecutar (chequeo sí/no, nunca el valor).
-- Sustitución de usuario por rol `circulo_readonly` en memoria (manteniendo host/pooler/TLS `sslmode=require`) es mecánicamente posible, pero el rol no existe y crearlo requiere SQL, hoy prohibido. Comportamiento del pooler con credenciales sustituidas: requiere prueba al implementar.
-- Borrador creado: `server-function-drafts/circulo-buffet-close/NOTAS.md` (método documentado). Desarrollo primero en `server-function-drafts/` para auditoría; publicar solo esa función tras aprobación.
-- Supabase no permite conectar una edge function a otra base; rol dedicado de solo lectura con `GRANT SELECT (created_at, total) ON public.sales` requiere migración y quedó como opción pendiente de aprobación, no requisito.
+- DSN/rol dedicado: Bolt documenta `SUPABASE_DB_URL` en el runtime de funciones, leíble con `Deno.env.get`. No verificable en Bolt-managed (sandbox no expone variables ni logs); solo comprobable al ejecutar (chequeo sí/no, nunca el valor).
+- Sustitución de usuario por rol `circulo_readonly` en memoria es mecánicamente posible, pero el rol no existe y crearlo requiere SQL, hoy prohibido.
+- Borrador en `server-function-drafts/circulo-buffet-close/NOTAS.md`; desarrollo primero en `server-function-drafts/` para auditoría, publicar solo la función aprobada.
 - Restricciones del dueño: no mover/reiniciar la base, no activar extensiones, no modificar permisos existentes, no tocar cajeros ni datos.
-- Secretos solo en Secrets de Supabase y Script Properties de Apps Script; rotación manual aceptada.
+- **Hallazgo del mecanismo de deploy** (inferido de evidencia, no confirmado internamente): el deploy de una función falla con "Nothing to deploy" si el único cambio fue una edición manual del dueño fuera del agente (ej. comentario en `index.ts` de `circulo-buffet-agent`); la detección de cambios parece requerir que el propio agente guarde la modificación con sus herramientas de edición en el mismo turno. Alternativa de verificación: panel de Server Functions en la UI de Bolt (inaccesible desde el agente).
+- Estado actual: `circulo-buffet-close` sigue sin publicarse (endpoint 404); código funcional intacto tras el intento de deploy.
 
 ## Open questions & assumptions
 
 - Pendiente del dueño: ¿incluir el rol dedicado de solo lectura (requiere migración + SQL) o bastar con el aislamiento por autenticación de la función?
 - Pendiente: confirmar que `{ fecha, cantidad, total_ars }` no necesita campos adicionales.
-- Pendiente: verificar en ejecución real que `SUPABASE_DB_URL` existe en el runtime de funciones (no comprobable desde el sandbox).
-- Supuesto: el consumo de la edge function cabe en la cuota incluida del plan (no verificable contra facturación desde aquí).
+- Pendiente: verificar en ejecución real que `SUPABASE_DB_URL` existe en el runtime de funciones.
+- Pendiente: desbloquear el deploy — opción propuesta: que el agente haga un cambio mínimo no funcional (comentario) con su herramienta de edición y deploye en el mismo turno, previa autorización del dueño.
+- Supuesto: el consumo de la edge function cabe en la cuota incluida del plan (no verificable desde aquí).

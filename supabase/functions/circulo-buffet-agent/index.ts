@@ -78,3 +78,5 @@ Deno.serve(async (req: Request) => {
     return json(out);
   } catch { return json({ error: "source_unavailable" }, 503); }
 });
+
+// Deployment revision: 2026-12-28.

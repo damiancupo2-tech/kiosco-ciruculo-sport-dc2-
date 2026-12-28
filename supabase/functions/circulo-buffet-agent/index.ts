@@ -80,3 +80,4 @@ Deno.serve(async (req: Request) => {
 });
 
 // Deployment revision: 2026-12-28.
+// deploy revision
